@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>子どものネット時間</title>
+<script src="/custom/custom_gui_lib.js"></script>
+<style>
+:root {
+  --board: #23423a;
+  --board-ink: #f4f6ef;
+  --board-dim: #b9c9bf;
+  --chalk: #f2c84b;
+  --page: #eef1ec;
+  --surface: #ffffff;
+  --ink: #1d2623;
+  --muted: #5d6b66;
+  --line: #d5dcd6;
+  --ok: #2f8a57;
+  --stop: #c0432f;
+  --night: #4c4a8f;
+  --focus: #2e6fd1;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --board: #1b302a;
+    --board-ink: #eef2ea;
+    --board-dim: #9fb3a8;
+    --chalk: #e9c04a;
+    --page: #121715;
+    --surface: #1b2220;
+    --ink: #e6ebe7;
+    --muted: #9aa8a2;
+    --line: #2f3a36;
+    --ok: #5cbf86;
+    --stop: #ec7a66;
+    --night: #a3a1f0;
+    --focus: #7fb0ff;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+}
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* 黒板の帯 */
+.board {
+  background: var(--board);
+  color: var(--board-ink);
+  padding: 20px 20px 24px;
+}
+.board-inner, main { max-width: 760px; margin: 0 auto; }
+.board-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.board h1 { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--board-dim); }
+.clock { font-size: 2.6rem; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.window-state { margin: 6px 0 0; font-size: 1rem; }
+.window-state strong { color: var(--chalk); }
+.board-actions { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.btn-board {
+  background: transparent; color: var(--board-ink);
+  border: 2px solid var(--board-dim); border-radius: 999px;
+  padding: 6px 16px; cursor: pointer;
+}
+.btn-board:hover { border-color: var(--board-ink); }
+.busy { color: var(--board-dim); font-size: .9rem; }
+
+main { padding: 8px 16px 48px; }
+section { margin-top: 28px; }
+h2 { font-size: 1.15rem; margin: 0 0 10px; }
+.hint { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+
+/* 子どもごとの時間 */
+.kid {
+  background: var(--surface);
+  border-left: 6px solid var(--ok);
+  border-radius: 4px 12px 12px 4px;
+  padding: 14px 16px 16px;
+  margin-bottom: 14px;
+}
+.kid.limit { border-left-color: var(--stop); }
+.kid.night { border-left-color: var(--night); }
+.kid-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.kid-name { font-size: 1.35rem; font-weight: 700; }
+.kid-left { font-size: 1.05rem; }
+.kid-left b { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.kid.limit .kid-left { color: var(--stop); }
+.kid.night .kid-left { color: var(--night); }
+
+/* 30分ごとの目盛りが付いた時間バー */
+.ruler {
+  position: relative; height: 18px; margin: 10px 0 4px;
+  background: var(--line); border-radius: 3px; overflow: hidden;
+}
+.ruler-fill { position: absolute; inset: 0 auto 0 0; background: var(--ok); }
+.kid.limit .ruler-fill { background: var(--stop); }
+.kid.night .ruler-fill { background: var(--night); }
+.ruler-ticks {
+  position: absolute; inset: 0;
+  background-image: linear-gradient(to right, var(--surface) 2px, transparent 2px);
+  background-repeat: repeat-x;
+}
+.ruler-legend { display: flex; justify-content: space-between; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+
+.extend { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip {
+  border: 2px solid var(--line); background: transparent; border-radius: 999px;
+  padding: 4px 14px; cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.chip.plus { border-color: var(--chalk); }
+.chip:hover { background: var(--line); }
+.extend input { width: 5.5em; padding: 4px 8px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface); }
+.devices-of { margin-top: 8px; color: var(--muted); font-size: .9rem; }
+
+/* 端末 */
+.dev { background: var(--surface); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.dev-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mac { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.online { font-size: .9rem; color: var(--muted); }
+.online.on { color: var(--ok); }
+.dev-form { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 8px; align-items: end; }
+.dev-form label { display: grid; gap: 2px; font-size: .85rem; color: var(--muted); }
+.dev-form input, .dev-form select, .add-user input {
+  padding: 6px 8px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface); min-width: 0;
+}
+.dev.unreg { outline: 2px dashed var(--chalk); outline-offset: -2px; }
+@media (max-width: 560px) { .dev-form { grid-template-columns: 1fr 1fr; } }
+
+.btn {
+  border: none; border-radius: 8px; padding: 7px 14px; cursor: pointer;
+  background: var(--board); color: var(--board-ink);
+}
+.btn.quiet { background: transparent; color: var(--stop); border: 2px solid var(--line); }
+
+/* ユーザー管理 */
+.add-user { display: flex; gap: 8px; margin-bottom: 12px; }
+.add-user input { flex: 1; }
+.user-list { list-style: none; margin: 0; padding: 0; }
+.user-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+
+.empty { color: var(--muted); padding: 12px 0; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  background: var(--ink); color: var(--page);
+  padding: 10px 18px; border-radius: 10px; font-size: .95rem;
+  opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.toast.show { opacity: 1; }
+.toast.err { background: var(--stop); color: #fff; }
+/* ログアウト後の画面 */
+.bye { max-width: 520px; margin: 0 auto; padding: 48px 20px; text-align: center; }
+.bye h1 { font-size: 1.4rem; margin: 0 0 12px; }
+.bye p { margin: 0 0 8px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+button:disabled { opacity: .5; cursor: progress; }
+</style>
+</head>
+<body>
+
+<header class="board">
+  <div class="board-inner">
+    <div class="board-top">
+      <h1>子どものネット時間</h1>
+    </div>
+    <div class="clock" id="clock">--:--</div>
+    <p class="window-state" id="windowState">状況を読み込んでいます</p>
+    <div class="board-actions">
+      <button class="btn-board" id="refresh" type="button">最新の状況に更新</button>
+      <button class="btn-board" id="logout" type="button">ログアウト</button>
+      <span class="busy" id="busy" aria-live="polite"></span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section aria-labelledby="h-kids">
+    <h2 id="h-kids">今日の利用時間</h2>
+    <div id="kids"></div>
+  </section>
+
+  <section aria-labelledby="h-devices">
+    <h2 id="h-devices">端末</h2>
+    <p class="hint">端末をユーザーに割り当てると、そのユーザーの時間として合算されます。点線の端末はまだ誰にも割り当てられていません。</p>
+    <div id="devices"></div>
+  </section>
+
+  <section aria-labelledby="h-users">
+    <h2 id="h-users">ユーザー</h2>
+    <form class="add-user" id="addUser">
+      <input id="newUser" maxlength="8" placeholder="名前（8文字まで）" aria-label="追加するユーザーの名前" required>
+      <button class="btn" type="submit">ユーザーを追加</button>
+    </form>
+    <ul class="user-list" id="users"></ul>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var NAME_MAX = 8;
+  var state = { window: null, time: "", quota: 120, users: [], devices: [] };
+  var busy = false;
+
+  // ---------- 文字列のエンコード（ルーター側では英数字と % - _ . だけを扱う） ----------
+  function enc(s) {
+    return encodeURIComponent(s).replace(/[!'()*~]/g, function (c) {
+      return "%" + c.charCodeAt(0).toString(16).toUpperCase();
+    });
+  }
+  function dec(s) {
+    if (!s || s === "-") return "";
+    try { return decodeURIComponent(s); } catch (e) { return s; }
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // ---------- ルーターとの通信 ----------
+  function execute(lines) {
+    // 1行目は「#」＋セッションID（CSRF対策）
+    var body = "#" + getSessionId() + "\r\n" + lines.join("\r\n") + "\r\n";
+    return fetch("/custom/execute", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: body,
+      credentials: "same-origin",
+      cache: "no-store"
+    }).then(function (r) {
+      if (!r.ok) throw new Error("ルーターがコマンドを受け付けませんでした（HTTP " + r.status + "）");
+      return r.text();
+    });
+  }
+  function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+  function pickReply(logText, id) {
+    var tag = "[kids_reply] " + id + " ";
+    var out = [], finished = false;
+    logText.split(/\r?\n/).forEach(function (line) {
+      var i = line.indexOf(tag);
+      if (i < 0) return;
+      var msg = line.slice(i + tag.length).trim();
+      if (msg === "end") finished = true; else out.push(msg);
+    });
+    // reverse で取得しているので元の順序に戻す
+    return finished ? out.reverse() : null;
+  }
+
+  // kids_quota.lua にコマンドを送り、応答を待つ
+  function kidsCommand(cmd) {
+    var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var send = "lua -e \"rt.syslog('info', '[kids_cmd] " + id + " " + cmd + "')\"";
+    var tries = 0;
+    function poll() {
+      tries++;
+      // 制限スクリプトはすぐ応答するので、1回目は短く待つ
+      return sleep(tries === 1 ? 400 : 1000).then(function () {
+        // 新しいログから順に取得（出力の上限で末尾が切れても応答を拾えるように）
+        return execute(["show log reverse"]);
+      }).then(function (text) {
+        var res = pickReply(text, id);
+        if (res) return res;
+        if (tries >= 9) throw new Error("制限スクリプトから応答がありません。ルーターで kids_quota.lua が動いているか確認してください");
+        if (tries === 3 || tries === 6) return execute([send]).then(poll);
+        return poll();
+      });
+    }
+    return execute([send]).then(poll).then(function (res) {
+      var err = res.filter(function (l) { return l.indexOf("error:") === 0; })[0];
+      if (err) throw new Error(translateError(err));
+      return res;
+    });
+  }
+
+  function translateError(e) {
+    var map = {
+      "error: unknown user or device": "そのユーザーまたは端末が見つかりません",
+      "error: minutes required": "分数を入力してください",
+      "error: invalid user name": "使えない名前です",
+      "error: user already exists": "同じ名前のユーザーがすでにいます",
+      "error: unknown user": "そのユーザーは登録されていません",
+      "error: invalid MAC address": "MACアドレスの形式が正しくありません",
+      "error: invalid label": "使えない端末名です",
+      "error: unknown device": "その端末は登録されていません",
+      "error: save failed": "登録情報をルーターに保存できませんでした"
+    };
+    return map[e] || ("ルーターでエラーが発生しました: " + e.replace(/^error:\s*/, ""));
+  }
+
+  // ---------- 状態の取得と描画 ----------
+  function parseStatus(lines) {
+    var s = { window: null, time: "", quota: 120, users: [], devices: [] };
+    lines.forEach(function (l) {
+      var w = l.split(/\s+/);
+      if (w[0] === "W") {
+        s.window = w[1] === "open"; s.time = w[2]; s.quota = +w[3];
+      } else if (w[0] === "U") {
+        s.users.push({ key: w[1], name: dec(w[1]), used: +w[2], quota: +w[3], bonus: +w[4] });
+      } else if (w[0] === "D") {
+        s.devices.push({ mac: w[1], ip: w[2] === "-" ? "" : w[2], user: w[3] === "-" ? "" : w[3],
+          label: dec(w[4]), used: +w[5], quota: +w[6], bonus: +w[7], sess: +(w[8] || 0) });
+      }
+    });
+    return s;
+  }
+
+  function render() {
+    document.getElementById("clock").textContent = state.time || "--:--";
+    var ws = document.getElementById("windowState");
+    ws.innerHTML = state.window === null ? "状況を読み込んでいます"
+      : state.window ? "ネットを使える時間帯です（6:30〜20:00）"
+      : "<strong>時間外のため、子ども用ネットワークは止まっています</strong>（6:30〜20:00）";
+    renderKids(); renderDevices(); renderUsers();
+  }
+
+  function kidCard(title, sub, used, quota, bonus, key) {
+    var left = Math.max(quota - used, 0);
+    var cls = !state.window ? "night" : left <= 0 ? "limit" : "";
+    var leftText = !state.window ? "時間外"
+      : left <= 0 ? "今日の分は使い切りました"
+      : "残り <b>" + left + "</b> 分";
+    var pct = quota > 0 ? Math.min(used / quota * 100, 100) : 100;
+    var tickPx = quota > 0 ? (30 / quota * 100) : 100;
+    var b = bonus > 0 ? "（延長 +" + bonus + "分）" : bonus < 0 ? "（短縮 " + bonus + "分）" : "";
+    return '<article class="kid ' + cls + '">' +
+      '<div class="kid-head"><span class="kid-name">' + esc(title) + '</span>' +
+      '<span class="kid-left">' + leftText + '</span></div>' +
+      '<div class="ruler" role="img" aria-label="' + quota + '分中' + used + '分使用">' +
+      '<div class="ruler-fill" style="width:' + pct + '%"></div>' +
+      '<div class="ruler-ticks" style="background-size:' + tickPx + '% 100%"></div></div>' +
+      '<div class="ruler-legend"><span>' + used + '分使用</span><span>上限 ' + quota + '分' + b + '</span></div>' +
+      (sub ? '<div class="devices-of">' + sub + '</div>' : '') +
+      '<div class="extend" data-key="' + esc(key) + '">' +
+      '<button type="button" class="chip" data-min="-15">−15分</button>' +
+      '<button type="button" class="chip plus" data-min="15">+15分</button>' +
+      '<button type="button" class="chip plus" data-min="30">+30分</button>' +
+      '<button type="button" class="chip plus" data-min="60">+60分</button>' +
+      '<input type="number" step="5" placeholder="分" aria-label="延長する分数（マイナスで短縮）">' +
+      '<button type="button" class="chip" data-custom="1">この分数で延長</button>' +
+      '</div></article>';
+  }
+
+  function renderKids() {
+    var box = document.getElementById("kids");
+    var html = state.users.map(function (u) {
+      var devs = state.devices.filter(function (d) { return d.user === u.key; });
+      var sub = devs.length ? "端末: " + devs.map(function (d) {
+        return esc(d.label || d.mac) + (d.ip ? "" : "（未接続）");
+      }).join("、") : "端末が割り当てられていません";
+      return kidCard(u.name, sub, u.used, u.quota, u.bonus, u.key);
+    });
+    state.devices.filter(function (d) { return !d.user && d.ip; }).forEach(function (d) {
+      html.push(kidCard(d.label || "未登録の端末", esc(d.mac) + "（" + esc(d.ip) + "）", d.used, d.quota, d.bonus, d.mac));
+    });
+    box.innerHTML = html.length ? html.join("")
+      : '<p class="empty">まだユーザーがいません。下の「ユーザー」から追加してください。</p>';
+  }
+
+  function renderDevices() {
+    var box = document.getElementById("devices");
+    if (!state.devices.length) {
+      box.innerHTML = '<p class="empty">子ども用ネットワークにつながっている端末はありません。</p>';
+      return;
+    }
+    box.innerHTML = state.devices.map(function (d) {
+      var opts = '<option value="-">割り当てない</option>' + state.users.map(function (u) {
+        return '<option value="' + esc(u.key) + '"' + (u.key === d.user ? " selected" : "") + ">" + esc(u.name) + "</option>";
+      }).join("");
+      var registered = d.user || d.label;
+      return '<div class="dev' + (d.user ? "" : " unreg") + '" data-mac="' + esc(d.mac) + '">' +
+        '<div class="dev-top"><span class="mac">' + esc(d.mac) + '</span>' +
+        '<span class="online' + (d.ip ? " on" : "") + '">' + (d.ip ? "接続中 " + esc(d.ip) + "・通信 " + d.sess : "未接続") + '</span></div>' +
+        '<div class="dev-form">' +
+        '<label>端末名<input class="f-label" maxlength="' + NAME_MAX + '" value="' + esc(d.label) + '" placeholder="例: iPad"></label>' +
+        '<label>ユーザー<select class="f-user">' + opts + '</select></label>' +
+        '<button type="button" class="btn" data-act="save">保存</button>' +
+        (registered ? '<button type="button" class="btn quiet" data-act="del">登録を消す</button>' : '<span></span>') +
+        '</div></div>';
+    }).join("");
+  }
+
+  function renderUsers() {
+    var box = document.getElementById("users");
+    if (!state.users.length) { box.innerHTML = '<li class="empty">ユーザーはまだいません。</li>'; return; }
+    box.innerHTML = state.users.map(function (u) {
+      var n = state.devices.filter(function (d) { return d.user === u.key; }).length;
+      return '<li><span>' + esc(u.name) + '<span class="hint">　端末 ' + n + ' 台</span></span>' +
+        '<button type="button" class="btn quiet" data-del-user="' + esc(u.key) + '">削除</button></li>';
+    }).join("");
+  }
+
+  // ---------- 操作 ----------
+  var toastTimer;
+  function toast(msg, isErr) {
+    var t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = "toast show" + (isErr ? " err" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = "toast"; }, isErr ? 6000 : 3000);
+  }
+
+  function setBusy(on, label) {
+    busy = on;
+    document.getElementById("busy").textContent = on ? (label || "ルーターと通信しています…") : "";
+    Array.prototype.forEach.call(document.querySelectorAll("button"), function (b) { b.disabled = on; });
+  }
+
+  function run(label, cmd, doneMsg) {
+    if (busy || loggedOut) return Promise.resolve();
+    setBusy(true, label);
+    // 変更系コマンドの応答には最新の状況も含まれるので、1回の通信で済ませる
+    return kidsCommand(cmd || "status").then(function (lines) {
+      state = parseStatus(lines);
+      render();
+      if (doneMsg) toast(doneMsg);
+    }).catch(function (e) {
+      toast(e.message, true);
+    }).then(function () { setBusy(false); });
+  }
+
+  // ---------- ログアウト ----------
+  // 1行目にセッションID、2行目に #logout を送るとログアウトできる。
+  // ログアウト後に他のページへアクセスすると再ログインになるため、
+  // 画面を差し替えて以降の通信（自動更新など）をすべて止める。
+  var loggedOut = false;
+  function logout() {
+    if (busy || loggedOut) return;
+    if (!confirm("ログアウトしますか？")) return;
+    loggedOut = true;
+    busy = true;
+    var body = "#" + getSessionId() + "\r\n#logout\r\n";
+    fetch("/custom/execute", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: body,
+      credentials: "same-origin",
+      cache: "no-store"
+    }).then(function (r) {
+      if (!r.ok) throw new Error();
+      document.body.innerHTML = '<div class="bye"><h1>' + "ログアウトしました" + '</h1>' +
+        '<p>' + "このタブ（またはブラウザ）を閉じてください。<br>このままページを開き直すと、再びログインされます。" + '</p></div>';
+    }).catch(function () {
+      loggedOut = false; busy = false;
+      alert("ログアウトできませんでした。もう一度ためしてください。");
+    });
+  }
+
+  document.getElementById("logout").addEventListener("click", logout);
+
+  document.getElementById("refresh").addEventListener("click", function () {
+    run("最新の状況を取得しています…", null, "最新の状況に更新しました");
+  });
+
+  document.getElementById("kids").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button");
+    if (!btn) return;
+    var box = btn.closest(".extend");
+    var key = box.getAttribute("data-key");
+    var min = btn.hasAttribute("data-custom")
+      ? parseInt(box.querySelector("input").value, 10)
+      : parseInt(btn.getAttribute("data-min"), 10);
+    if (!min) { toast("分数を入力してください", true); return; }
+    var verb = min > 0 ? "延長" : "短縮";
+    run(verb + "しています…", "bonus " + key + " " + min, Math.abs(min) + "分" + verb + "しました");
+  });
+
+  document.getElementById("devices").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button");
+    if (!btn) return;
+    var row = btn.closest(".dev");
+    var mac = row.getAttribute("data-mac");
+    if (btn.getAttribute("data-act") === "save") {
+      var label = row.querySelector(".f-label").value.trim();
+      var user = row.querySelector(".f-user").value;
+      run("端末の設定を保存しています…", "dev set " + mac + " " + user + " " + (label ? enc(label) : "-"), "端末の設定を保存しました");
+    } else if (btn.getAttribute("data-act") === "del") {
+      if (!confirm("この端末の登録を消しますか？\n" + mac)) return;
+      run("端末の登録を消しています…", "dev del " + mac, "端末の登録を消しました");
+    }
+  });
+
+  document.getElementById("addUser").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var input = document.getElementById("newUser");
+    var name = input.value.trim();
+    if (!name || name === "-") { toast("名前を入力してください", true); return; }
+    if (name.length > NAME_MAX) { toast("名前は" + NAME_MAX + "文字までです", true); return; }
+    run("ユーザーを追加しています…", "user add " + enc(name), "「" + name + "」を追加しました")
+      .then(function () { input.value = ""; });
+  });
+
+  document.getElementById("users").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-del-user]");
+    if (!btn) return;
+    var key = btn.getAttribute("data-del-user");
+    if (!confirm("「" + dec(key) + "」を削除しますか？\n割り当てていた端末は未割り当てに戻ります。")) return;
+    run("ユーザーを削除しています…", "user del " + key, "「" + dec(key) + "」を削除しました");
+  });
+
+  run("最新の状況を取得しています…", null, null);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>のこりのネット時間</title>
+<script src="/custom/custom_gui_lib.js"></script>
+<script>
+  // ===== 設定：このページで表示するユーザー名（親の画面で登録した名前と同じにする） =====
+  var KID_NAME = "ちいかわ";
+</script>
+<style>
+:root {
+  --board: #23423a;
+  --board-ink: #f4f6ef;
+  --board-dim: #b9c9bf;
+  --chalk: #f2c84b;
+  --page: #eef1ec;
+  --surface: #ffffff;
+  --ink: #1d2623;
+  --muted: #5d6b66;
+  --line: #d5dcd6;
+  --ok: #2f8a57;
+  --stop: #c0432f;
+  --night: #4c4a8f;
+  --focus: #2e6fd1;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --board: #1b302a;
+    --board-ink: #eef2ea;
+    --board-dim: #9fb3a8;
+    --chalk: #e9c04a;
+    --page: #121715;
+    --surface: #1b2220;
+    --ink: #e6ebe7;
+    --muted: #9aa8a2;
+    --line: #2f3a36;
+    --ok: #5cbf86;
+    --stop: #ec7a66;
+    --night: #a3a1f0;
+    --focus: #7fb0ff;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh;
+  background: var(--page); color: var(--ink);
+  font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif;
+  line-height: 1.6;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.board {
+  background: var(--board); color: var(--board-ink);
+  padding: 22px 20px 26px; text-align: center;
+}
+.hello { margin: 0; font-size: 1.1rem; color: var(--board-dim); }
+.hello b { color: var(--board-ink); font-size: 1.3rem; }
+.big { margin: 10px 0 0; font-weight: 700; line-height: 1.1; }
+.big .num { font-size: 5rem; color: var(--chalk); font-variant-numeric: tabular-nums; }
+.big .unit { font-size: 1.6rem; margin-left: .15em; }
+.big.message { font-size: 1.8rem; color: var(--chalk); }
+.sub { margin: 10px 0 0; font-size: 1rem; color: var(--board-dim); }
+
+main { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
+.card { background: var(--surface); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+.card h2 { margin: 0 0 8px; font-size: 1rem; color: var(--muted); font-weight: 700; }
+
+.ruler { position: relative; height: 22px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.ruler-fill { position: absolute; inset: 0 auto 0 0; background: var(--ok); }
+.limit .ruler-fill { background: var(--stop); }
+.night .ruler-fill { background: var(--night); }
+.ruler-ticks {
+  position: absolute; inset: 0;
+  background-image: linear-gradient(to right, var(--surface) 2px, transparent 2px);
+  background-repeat: repeat-x;
+}
+.legend { display: flex; justify-content: space-between; margin-top: 4px; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.extra { margin: 8px 0 0; font-size: .95rem; }
+
+.rules { margin: 0; padding: 0; list-style: none; }
+.rules li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
+.rules li:last-child { border-bottom: none; }
+.rules span:last-child { font-variant-numeric: tabular-nums; }
+
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: .9rem; }
+.btn {
+  border: 2px solid var(--line); background: var(--surface); border-radius: 999px;
+  padding: 6px 18px; cursor: pointer;
+}
+.btn:disabled { opacity: .5; cursor: default; }
+.error { color: var(--stop); }
+.foot-btns { display: flex; gap: 8px; }
+/* ログアウト後の画面 */
+.bye { max-width: 520px; margin: 0 auto; padding: 48px 20px; text-align: center; }
+.bye h1 { font-size: 1.4rem; margin: 0 0 12px; }
+.bye p { margin: 0 0 8px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="board">
+  <p class="hello" id="hello">よみこみ中…</p>
+  <p class="big" id="big"><span class="num">--</span><span class="unit">分</span></p>
+  <p class="sub" id="sub">&nbsp;</p>
+</header>
+
+<main>
+  <section class="card" id="usageCard">
+    <h2>きょう使った時間</h2>
+    <div class="ruler" role="img" id="ruler" aria-label="">
+      <div class="ruler-fill" id="fill" style="width:0"></div>
+      <div class="ruler-ticks" id="ticks"></div>
+    </div>
+    <div class="legend"><span id="used">-- 分 使った</span><span id="quota">-- 分まで</span></div>
+    <p class="extra" id="extra"></p>
+  </section>
+
+  <section class="card">
+    <h2>ネットのルール</h2>
+    <ul class="rules">
+      <li><span>使える時間帯</span><span id="hours">6:30〜20:00</span></li>
+      <li><span>1日に使える時間</span><span id="daily">-- 分</span></li>
+      <li><span>リセット</span><span>毎日 0:00</span></li>
+    </ul>
+  </section>
+
+  <div class="foot">
+    <span id="updated" aria-live="polite"></span>
+    <span class="foot-btns">
+      <button class="btn" id="refresh" type="button">更新する</button>
+      <button class="btn" id="logout" type="button">ログアウト</button>
+    </span>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var START_TEXT = "6:30";      // kids_quota.lua の START_HM に合わせる
+  var END_TEXT   = "20:00";     // kids_quota.lua の END_HM に合わせる
+  var COOLDOWN_MS = 60 * 1000;  // 更新ボタンの連打防止
+  var AUTO_MS = 5 * 60 * 1000;  // 画面を開いている間の自動更新間隔
+
+  var busy = false, lastFetch = 0;
+
+  function enc(s) {
+    return encodeURIComponent(s).replace(/[!'()*~]/g, function (c) {
+      return "%" + c.charCodeAt(0).toString(16).toUpperCase();
+    });
+  }
+
+  function execute(lines) {
+    var body = "#" + getSessionId() + "\r\n" + lines.join("\r\n") + "\r\n";
+    return fetch("/custom/execute", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: body,
+      credentials: "same-origin",
+      cache: "no-store"
+    }).then(function (r) {
+      if (!r.ok) throw new Error("ルーターにつながりませんでした");
+      return r.text();
+    });
+  }
+  function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+  function pickReply(text, id) {
+    var tag = "[kids_reply] " + id + " ";
+    var out = [], finished = false;
+    text.split(/\r?\n/).forEach(function (line) {
+      var i = line.indexOf(tag);
+      if (i < 0) return;
+      var msg = line.slice(i + tag.length).trim();
+      if (msg === "end") finished = true; else out.push(msg);
+    });
+    return finished ? out.reverse() : null;
+  }
+
+  function getStatus() {
+    var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var send = "lua -e \"rt.syslog('info', '[kids_cmd] " + id + " status')\"";
+    var tries = 0;
+    function poll() {
+      tries++;
+      return sleep(tries === 1 ? 400 : 1000).then(function () {
+        return execute(["show log reverse"]);
+      }).then(function (text) {
+        var res = pickReply(text, id);
+        if (res) return res;
+        if (tries >= 9) throw new Error("いまは時間を調べられません。あとでもう一度ためしてね");
+        if (tries === 3 || tries === 6) return execute([send]).then(poll);
+        return poll();
+      });
+    }
+    return execute([send]).then(poll);
+  }
+
+  function render(lines) {
+    var key = enc(KID_NAME);
+    var win = null, now = "", base = 0, me = null;
+    lines.forEach(function (l) {
+      var w = l.split(/\s+/);
+      if (w[0] === "W") { win = w[1] === "open"; now = w[2]; base = +w[3]; }
+      if (w[0] === "U" && w[1] === key) { me = { used: +w[2], quota: +w[3], bonus: +w[4] }; }
+    });
+
+    document.getElementById("hours").textContent = START_TEXT + "〜" + END_TEXT;
+    document.getElementById("daily").textContent = base + " 分";
+
+    var hello = document.getElementById("hello");
+    var big = document.getElementById("big");
+    var sub = document.getElementById("sub");
+    var card = document.getElementById("usageCard");
+
+    if (!me) {
+      hello.textContent = "「" + KID_NAME + "」さんが見つかりません";
+      big.className = "big message";
+      big.textContent = "おうちの人に聞いてね";
+      sub.textContent = "";
+      return;
+    }
+
+    var left = Math.max(me.quota - me.used, 0);
+    hello.innerHTML = "<b></b> さん、きょうの のこり時間";
+    hello.querySelector("b").textContent = KID_NAME;
+
+    card.className = "card" + (!win ? " night" : left <= 0 ? " limit" : "");
+    if (!win) {
+      big.className = "big message";
+      big.textContent = "いまはお休みの時間";
+      sub.textContent = START_TEXT + " から使えるよ";
+    } else if (left <= 0) {
+      big.className = "big message";
+      big.textContent = "きょうの分はおしまい";
+      sub.textContent = "また明日ね";
+    } else {
+      big.className = "big";
+      big.innerHTML = '<span class="num"></span><span class="unit">分</span>';
+      big.querySelector(".num").textContent = left;
+      sub.textContent = "使えるのは " + END_TEXT + " まで";
+    }
+
+    var pct = me.quota > 0 ? Math.min(me.used / me.quota * 100, 100) : 100;
+    document.getElementById("fill").style.width = pct + "%";
+    document.getElementById("ticks").style.backgroundSize = (me.quota > 0 ? 30 / me.quota * 100 : 100) + "% 100%";
+    document.getElementById("ruler").setAttribute("aria-label", me.quota + "分のうち" + me.used + "分使った");
+    document.getElementById("used").textContent = me.used + " 分 使った";
+    document.getElementById("quota").textContent = me.quota + " 分まで";
+    document.getElementById("extra").textContent =
+      me.bonus > 0 ? "きょうは " + me.bonus + " 分 のばしてもらったよ" :
+      me.bonus < 0 ? "きょうは " + (-me.bonus) + " 分 へらされているよ" : "";
+    document.getElementById("updated").textContent = (now || "--:--") + " の時点";
+  }
+
+  function refresh(force) {
+    if (busy || loggedOut) return;
+    if (!force && Date.now() - lastFetch < COOLDOWN_MS) return;
+    busy = true; lastFetch = Date.now();
+    var btn = document.getElementById("refresh");
+    btn.disabled = true;
+    document.getElementById("updated").textContent = "しらべています…";
+    getStatus().then(render).catch(function (e) {
+      var u = document.getElementById("updated");
+      u.textContent = e.message; u.className = "error";
+      setTimeout(function () { u.className = ""; }, 5000);
+    }).then(function () {
+      busy = false;
+      // 連打防止：1分たつまでボタンを押せないようにする
+      setTimeout(function () { btn.disabled = false; }, Math.max(COOLDOWN_MS - (Date.now() - lastFetch), 0));
+    });
+  }
+
+  // ---------- ログアウト ----------
+  // 1行目にセッションID、2行目に #logout を送るとログアウトできる。
+  // ログアウト後に他のページへアクセスすると再ログインになるため、
+  // 画面を差し替えて以降の通信（自動更新など）をすべて止める。
+  var loggedOut = false;
+  function logout() {
+    if (busy || loggedOut) return;
+    if (!confirm("ログアウトする？")) return;
+    loggedOut = true;
+    busy = true;
+    var body = "#" + getSessionId() + "\r\n#logout\r\n";
+    fetch("/custom/execute", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: body,
+      credentials: "same-origin",
+      cache: "no-store"
+    }).then(function (r) {
+      if (!r.ok) throw new Error();
+      document.body.innerHTML = '<div class="bye"><h1>' + "ログアウトしたよ" + '</h1>' +
+        '<p>' + "このタブを閉じてね。<br>もう一度見るときは、ログインし直してね。" + '</p></div>';
+    }).catch(function () {
+      loggedOut = false; busy = false;
+      alert("ログアウトできなかったよ。もう一度ためしてね。");
+    });
+  }
+
+  document.getElementById("logout").addEventListener("click", logout);
+  document.getElementById("refresh").addEventListener("click", function () { refresh(false); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") refresh(false);
+  });
+  setInterval(function () {
+    if (document.visibilityState === "visible") refresh(true);
+  }, AUTO_MS);
+
+  refresh(true);
+})();
+</script>
+</body>
+</html>
